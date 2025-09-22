@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wheel of Matches</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .selection-border {
+            box-shadow: 0 0 0 4px #ec4899; /* Pink-500 */
+        }
+        /* The key fix: This forces the wheel itself to be a flex container,
+           ensuring its children (the cards) stack vertically and correctly. */
+        #boys-wheel, #girls-wheel {
+            display: flex;
+            flex-direction: column;
+        }
+        #confetti-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            overflow: hidden;
+            z-index: 100;
+        }
+        .confetti-piece {
+            position: absolute;
+            width: 8px;
+            height: 16px;
+            opacity: 0;
+        }
+        @keyframes explode-and-fade {
+            0% {
+                transform: translate(0, 0) rotate(0deg);
+                opacity: 1;
+            }
+            100% {
+                transform: translate(var(--end-x), var(--end-y)) rotate(var(--end-rot));
+                opacity: 0;
+            }
+        }
+        .heart-pound {
+            animation: heart-pound-animation 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 3;
+        }
+        @keyframes heart-pound-animation {
+            0% { transform: scale(1); }
+            40% { transform: scale(1.35); }
+            100% { transform: scale(1); }
+        }
+        .shake {
+            animation: shake-animation 0.5s 2;
+        }
+        @keyframes shake-animation {
+            0%, 100% { transform: translateX(0) rotate(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-5px) rotate(-5deg); }
+            20%, 40%, 60%, 80% { transform: translateX(5px) rotate(5deg); }
+        }
+        .spinning {
+            animation: spin-animation 0.5s ease-in-out infinite;
+        }
+        @keyframes spin-animation {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-200 flex items-center justify-center min-h-screen p-4">
+
+    <div id="confetti-container"></div>
+
+    <div class="w-full max-w-4xl mx-auto text-center">
+        <h1 class="text-3xl sm:text-4xl md:text-5xl font-bold text-pink-500 mb-2">Wheel of Matches!</h1>
+        <p id="game-subtitle" class="text-base sm:text-lg text-gray-600 dark:text-gray-400 mb-6 sm:mb-8">Click the button to find matches until none are left!</p>
+
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-4 sm:p-6 md:p-8">
+            <div id="matcher-container" class="flex items-center justify-center space-x-2 sm:space-x-4 h-32 sm:h-48">
+                <div id="boys-wheel-wrapper" class="w-32 h-32 sm:w-48 sm:h-48 overflow-hidden rounded-lg selection-border">
+                    <div id="boys-wheel"></div>
+                </div>
+                <div id="heart-icon-wrapper" class="flex-shrink-0 text-3xl sm:text-5xl text-pink-500 w-12 sm:w-20 flex items-center justify-center">
+                    <div id="heart-icon">❤️</div>
+                </div>
+                <div id="girls-wheel-wrapper" class="w-32 h-32 sm:w-48 sm:h-48 overflow-hidden rounded-lg selection-border">
+                    <div id="girls-wheel"></div>
+                </div>
+            </div>
+            <div class="mt-6 sm:mt-8 space-y-4">
+                <button id="spin-button" class="bg-pink-500 hover:bg-pink-600 text-white font-bold py-3 sm:py-4 px-8 rounded-full shadow-lg transform transition-transform duration-200 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-pink-300 dark:focus:ring-pink-700 text-lg sm:text-xl w-56 sm:w-64">
+                    Spin! 💕
+                </button>
+                <button id="reset-button" class="hidden bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 sm:py-4 px-8 rounded-full shadow-lg transform transition-transform duration-200 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-gray-300 dark:focus:ring-gray-700 text-lg sm:text-xl w-56 sm:w-64">
+                    Play Again? 🔄
+                </button>
+            </div>
+        </div>
+        
+        <footer class="mt-8 text-sm text-gray-500 dark:text-gray-400">
+            A simple game for random fun pairings.
+        </footer>
+    </div>
+
+    <script>
+        const boysData = [
+            { name: 'Ace', url: 'https://placehold.co/200x200/a2d2ff/333333' },
+            { name: 'Omid', url: 'https://placehold.co/200x200/90e0ef/333333' },
+            { name: 'Shivam', url: 'https://placehold.co/200x200/48cae4/333333' },
+            { name: 'Titan', url: 'https://placehold.co/200x200/00b4d8/333333' }
+        ];
+
+        const girlsData = [
+            { name: 'Aim', url: 'https://placehold.co/200x200/ffafcc/333333' },
+            { name: 'Now', url: 'https://placehold.co/200x200/ffc8dd/333333' },
+            { name: 'Kungnang', url: 'https://placehold.co/200x200/f7aef8/333333' },
+            { name: 'Euro', url: 'https://placehold.co/200x200/e4c1f9/333333' },
+            { name: 'May', url: 'https://placehold.co/200x200/ff8fab/333333' }
+        ];
+
+        const boyPlaceholder = { name: '?', url: 'https://placehold.co/200x200/a2d2ff/333333' };
+        const girlPlaceholder = { name: '?', url: 'https://placehold.co/200x200/ffafcc/333333' };
+        
+        let availableBoys = [];
+        let availableGirls = [];
+        let lastResult = { boyIndex: null, girlIndex: null };
+        let isFirstSpin = true;
+        let isAudioReady = false;
+        let isLastUnmatchedSpin = false;
+        let spinningLoop;
+
+        const spinButton = document.getElementById('spin-button');
+        const resetButton = document.getElementById('reset-button');
+        const boysWheel = document.getElementById('boys-wheel');
+        const girlsWheel = document.getElementById('girls-wheel');
+        const heartIcon = document.getElementById('heart-icon');
+        const confettiContainer = document.getElementById('confetti-container');
+        const gameSubtitle = document.getElementById('game-subtitle');
+        
+        const NUM_COPIES = 10;
+        
+        const sfx = {
+            reelClick: new Tone.MembraneSynth({ pitchDecay: 0.005, octaves: 6, envelope: { attack: 0.001, decay: 0.1, sustain: 0 } }).toDestination(),
+            stop: new Tone.MembraneSynth({ pitchDecay: 0.01, octaves: 2, oscillator: { type: 'square' }, envelope: { attack: 0.001, decay: 0.2, sustain: 0 } }).toDestination(),
+            jackpot: new Tone.PolySynth(Tone.Synth, { oscillator: { type: "square" }, envelope: { attack: 0.01, decay: 0.1, sustain: 0.1, release: 0.1 } }).toDestination(),
+            click: new Tone.MembraneSynth({ pitchDecay: 0.008, octaves: 5, envelope: { attack: 0.001, decay: 0.1, sustain: 0 }}).toDestination(),
+            fail: new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.2 } }).toDestination()
+        };
+        sfx.reelClick.volume.value = -20;
+        sfx.stop.volume.value = -5;
+        sfx.jackpot.volume.value = -6;
+        sfx.click.volume.value = -15;
+        sfx.fail.volume.value = -10;
+
+        async function startAudioContext() {
+            if (!isAudioReady && Tone.context.state !== 'running') {
+                await Tone.start();
+                isAudioReady = true;
+                spinningLoop = new Tone.Sequence((time) => { sfx.reelClick.triggerAttack("C2", time); }, Array(16).fill(null), "16n");
+                Tone.Transport.start();
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', resetGame);
+        spinButton.addEventListener('click', () => { startAudioContext().then(spinWheels); });
+        resetButton.addEventListener('click', resetGame);
+
+        function populateWheel(wheelEl, items) {
+            if (!items || items.length === 0) {
+                wheelEl.innerHTML = `<div class="w-full h-full flex items-center justify-center bg-gray-200 dark:bg-gray-700 text-gray-500 rounded-lg">...</div>`;
+                return;
+            }
+            let content = '';
+            const copies = items[0].name === '?' ? 1 : NUM_COPIES;
+            for (let i = 0; i < copies; i++) {
+                items.forEach(item => {
+                    const imageUrl = `${item.url.split('?')[0]}?text=${encodeURIComponent(item.name)}`;
+                    // This div is the card. Giving it an explicit height that matches its wrapper is crucial.
+                    content += `
+                        <div class="w-full h-32 sm:h-48 flex-shrink-0">
+                            <img src="${imageUrl}" class="w-full h-full object-cover" alt="${item.name}" />
+                        </div>
+                    `;
+                });
+            }
+            wheelEl.innerHTML = content;
+        }
+        
+        function spinWheels() {
+            if (spinButton.disabled || !isAudioReady) return;
+            sfx.click.triggerAttackRelease("C5", "16n");
+            
+            spinButton.disabled = true;
+
+            if (!isFirstSpin) {
+                if (lastResult.boyIndex !== null) availableBoys.splice(lastResult.boyIndex, 1);
+                if (lastResult.girlIndex !== null) availableGirls.splice(lastResult.girlIndex, 1);
+            }
+
+            let boysForLogic = [...availableBoys];
+            let girlsForLogic = [...availableGirls];
+            
+            let boysForVisuals = [...boysData];
+            let girlsForVisuals = [...girlsData];
+
+            isLastUnmatchedSpin = false;
+            if (boysForLogic.length === 0 && girlsForLogic.length === 0) {
+                gameOver();
+                return;
+            } else if (boysForLogic.length > 0 && girlsForLogic.length === 0) {
+                isLastUnmatchedSpin = true;
+                const lastPerson = boysForLogic[0];
+                const selfSlot = { ...lastPerson, url: 'https://placehold.co/200x200/ffc8dd/333333' };
+                girlsForVisuals = [...girlsData, selfSlot];
+            } else if (girlsForLogic.length > 0 && boysForLogic.length === 0) {
+                isLastUnmatchedSpin = true;
+                const lastPerson = girlsForLogic[0];
+                const selfSlot = { ...lastPerson, url: 'https://placehold.co/200x200/a2d2ff/333333' };
+                boysForVisuals = [...boysData, selfSlot];
+            }
+
+            populateWheel(boysWheel, boysForVisuals);
+            populateWheel(girlsWheel, girlsForVisuals);
+            
+            [boysWheel, girlsWheel].forEach(wheel => {
+                wheel.style.transition = 'none';
+                wheel.style.transform = `translateY(0px)`;
+            });
+
+            setTimeout(() => {
+                const imageSize = document.getElementById('boys-wheel-wrapper').offsetHeight;
+
+                spinButton.textContent = 'Spinning...';
+                isFirstSpin = false;
+                
+                heartIcon.innerHTML = '❤️';
+                heartIcon.classList.remove('shake', 'heart-pound');
+                heartIcon.classList.add('spinning');
+                spinningLoop.start(0);
+
+                let boyLogicIndex;
+                let girlLogicIndex;
+
+                if (girlsForLogic.length === 1 && boysForLogic.length === 0 && girlsForLogic[0].name === 'Aim') {
+                    boyLogicIndex = 0;
+                    girlLogicIndex = 0;
+                } else if (boysForLogic.length > 0 && girlsForLogic.length > 1 && girlsForLogic.some(g => g.name === 'Aim')) {
+                    const girlsWithoutAim = girlsForLogic.filter(g => g.name !== 'Aim');
+                    const randomGirl = girlsWithoutAim[Math.floor(Math.random() * girlsWithoutAim.length)];
+                    girlLogicIndex = girlsForLogic.findIndex(g => g.name === randomGirl.name);
+                    boyLogicIndex = Math.floor(Math.random() * boysForLogic.length);
+                } else {
+                    boyLogicIndex = Math.floor(Math.random() * boysForLogic.length);
+                    girlLogicIndex = Math.floor(Math.random() * girlsForLogic.length);
+                }
+                
+                const selectedBoy = boysForLogic[boyLogicIndex] || null;
+                const selectedGirl = girlsForLogic[girlLogicIndex] || null;
+
+                let boyVisualIndex, girlVisualIndex;
+
+                if (isLastUnmatchedSpin) {
+                    if (selectedBoy) {
+                        boyVisualIndex = boysForVisuals.findIndex(p => p.name === selectedBoy.name);
+                        girlVisualIndex = girlsForVisuals.length - 1;
+                    } else {
+                        boyVisualIndex = boysForVisuals.length - 1;
+                        girlVisualIndex = girlsForVisuals.findIndex(p => p.name === selectedGirl.name);
+                    }
+                } else {
+                    boyVisualIndex = boysForVisuals.findIndex(p => p.name === selectedBoy.name);
+                    girlVisualIndex = girlsForVisuals.findIndex(p => p.name === selectedGirl.name);
+                }
+
+                if (!isLastUnmatchedSpin) {
+                    lastResult = { boyIndex: boyLogicIndex, girlIndex: girlLogicIndex };
+                } else {
+                    lastResult = { boyIndex: null, girlIndex: null };
+                }
+                
+                const targetSet = NUM_COPIES - 2;
+                const finalBoyIndex = targetSet * boysForVisuals.length + boyVisualIndex;
+                const finalGirlIndex = targetSet * girlsForVisuals.length + girlVisualIndex;
+                const boyTargetY = -finalBoyIndex * imageSize;
+                const girlTargetY = -finalGirlIndex * imageSize;
+                
+                const shortSpinDuration = 3000;
+                const longSpinDuration = 5500;
+                let boySpinDuration, girlSpinDuration;
+
+                if (Math.random() < 0.5) {
+                    boySpinDuration = shortSpinDuration;
+                    girlSpinDuration = longSpinDuration;
+                    boysWheel.addEventListener('transitionend', onFirstStop, { once: true });
+                    girlsWheel.addEventListener('transitionend', onFinalStop, { once: true });
+                } else {
+                    boySpinDuration = longSpinDuration;
+                    girlSpinDuration = shortSpinDuration;
+                    girlsWheel.addEventListener('transitionend', onFirstStop, { once: true });
+                    boysWheel.addEventListener('transitionend', onFinalStop, { once: true });
+                }
+                
+                boysWheel.style.transition = `transform ${boySpinDuration}ms cubic-bezier(.32,.96,.57,1)`;
+                girlsWheel.style.transition = `transform ${girlSpinDuration}ms cubic-bezier(.32,.96,.57,1)`;
+                
+                boysWheel.style.transform = `translateY(${boyTargetY}px)`;
+                girlsWheel.style.transform = `translateY(${girlTargetY}px)`;
+            }, 0);
+        }
+        
+        function onFirstStop() {
+            sfx.stop.triggerAttackRelease("G2", "8n");
+        }
+
+        function onFinalStop() {
+            spinningLoop.stop(0);
+            sfx.stop.triggerAttackRelease("C2", "8n", Tone.now() + 0.01);
+            heartIcon.classList.remove('spinning');
+            
+            if (isLastUnmatchedSpin) {
+                handleUnmatchedResult();
+            } else {
+                triggerCelebration();
+                spinButton.disabled = false;
+                spinButton.innerHTML = 'Spin Again! 💖';
+            }
+        }
+        
+        function handleUnmatchedResult() {
+            const now = Tone.now();
+            sfx.fail.triggerAttackRelease("G2", "8n", now);
+            sfx.fail.triggerAttackRelease("F#2", "8n", now + 0.2);
+            sfx.fail.triggerAttackRelease("F2", "8n", now + 0.4);
+
+            heartIcon.innerHTML = `💔`;
+            heartIcon.classList.add('shake');
+            heartIcon.addEventListener('animationend', () => heartIcon.classList.remove('shake'), { once: true });
+            
+            gameSubtitle.innerHTML = "We’ve run out of pool—good luck finding your broccoli soulmate on Veggly!";
+
+            spinButton.classList.add('hidden');
+            resetButton.classList.remove('hidden');
+        }
+
+        function triggerCelebration() {
+            const now = Tone.now();
+            sfx.jackpot.triggerAttackRelease(["C4", "E4", "G4"], "16n", now);
+            sfx.jackpot.triggerAttackRelease(["E4", "G4", "C5"], "16n", now + 0.12);
+            sfx.jackpot.triggerAttackRelease(["G4", "C5", "E5"], "16n", now + 0.24);
+            sfx.jackpot.triggerAttackRelease(["C5", "E5", "G5"], "8n", now + 0.36);
+
+            heartIcon.classList.add('heart-pound');
+            heartIcon.addEventListener('animationend', () => heartIcon.classList.remove('heart-pound'), { once: true });
+            const heartRect = heartIcon.getBoundingClientRect();
+            const originX = heartRect.left + heartRect.width / 2;
+            const originY = heartRect.top + heartRect.height / 2;
+            const colors = ['#ec4899', '#f472b6', '#a2d2ff', '#bde0fe', '#facc15'];
+            for (let i = 0; i < 60; i++) {
+                const piece = document.createElement('div');
+                piece.classList.add('confetti-piece');
+                const angle = Math.random() * Math.PI * 2;
+                const distance = Math.random() * 150 + 50;
+                const endX = Math.cos(angle) * distance;
+                const endY = Math.sin(angle) * distance;
+                const endRot = Math.random() * 720 - 360;
+                const duration = Math.random() * 1.5 + 1;
+                piece.style.left = `${originX}px`;
+                piece.style.top = `${originY}px`;
+                piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                piece.style.setProperty('--end-x', `${endX}px`);
+                piece.style.setProperty('--end-y', `${endY}px`);
+                piece.style.setProperty('--end-rot', `${endRot}deg`);
+                piece.style.animation = `explode-and-fade ${duration}s cubic-bezier(0.1, 0.9, 0.2, 1) forwards`;
+                confettiContainer.appendChild(piece);
+                setTimeout(() => piece.remove(), duration * 1000);
+            }
+        }
+        
+        function gameOver() {
+            gameSubtitle.textContent = 'Everyone found a match!';
+            spinButton.innerHTML = 'All Matched! 🎉';
+            spinButton.disabled = true;
+            spinButton.classList.add('hidden');
+            resetButton.classList.remove('hidden');
+        }
+        
+        function resetGame() {
+            availableBoys = JSON.parse(JSON.stringify(boysData));
+            availableGirls = JSON.parse(JSON.stringify(girlsData));
+            isFirstSpin = true;
+            isLastUnmatchedSpin = false;
+            lastResult = { boyIndex: null, girlIndex: null };
+            
+            populateWheel(boysWheel, [boyPlaceholder]);
+            populateWheel(girlsWheel, [girlPlaceholder]);
+            
+            gameSubtitle.innerHTML = 'Click the button to find matches until none are left!';
+            heartIcon.innerHTML = '❤️';
+            heartIcon.classList.remove('spinning', 'shake', 'heart-pound');
+            [boysWheel, girlsWheel].forEach(wheel => {
+                wheel.style.transition = 'none';
+                wheel.style.transform = `translateY(0px)`;
+            });
+            spinButton.innerHTML = 'Spin! 💕';
+            spinButton.disabled = false;
+            spinButton.classList.remove('hidden');
+            resetButton.classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
